@@ -1,0 +1,68 @@
+{
+  "checked": "2026-12-16",
+  "note": "Sizes prefixed '~' are estimates; exact values depend on run date. <date> = run date YYYY-MM-DD.",
+  "datasets": [
+    {
+      "name": "sp500_daily_close",
+      "script": "download_dataset.py",
+      "sources": [
+        "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies",
+        "Yahoo Finance via yfinance (auto_adjust=True)"
+      ],
+      "window": ["2021-01-01", "2025-12-31"],
+      "download_size": "~10-15 MB",
+      "outputs": [
+        {"file": "sp500_constituents_<date>.csv", "format": "csv", "shape": ["~503", 4],
+         "columns": ["Ticker", "Symbol", "Security", "GICS Sector"], "dtype": "str"},
+        {"file": "sp500_close_2021_2025_<date>.csv", "format": "csv", "shape": ["~1255", "1 + ~503"],
+         "index": "Date", "columns": "one per Ticker", "dtype": "float64 (adjusted close, USD; NaN = missing)"}
+      ]
+    },
+    {
+      "name": "binance_daily_close",
+      "script": "download_binance.py",
+      "sources": ["https://data-api.binance.vision/api/v3/exchangeInfo", "https://data-api.binance.vision/api/v3/klines"],
+      "window": ["2021-01-01", "2025-12-31"],
+      "download_size": "~5-15 MB",
+      "outputs": [
+        {"file": "binance_close_2021_2025_<date>.csv", "format": "csv", "shape": [1826, "1 + n_coins"],
+         "index": "day", "columns": "one per base asset", "dtype": "float64 (close, USDT; NaN = not listed/gap)"},
+        {"file": "binance_coins_<date>.csv", "format": "csv", "shape": ["n_coins", 8],
+         "columns": ["coin", "symbol", "first_day", "last_day", "days_present", "complete", "mean_volume_2021_usdt", "rank_2021_volume"]},
+        {"file": "binance_top100_close_2021_2025_<date>.csv", "format": "csv", "shape": [1826, 101],
+         "index": "day", "columns": "top 100 complete coins by 2021 volume", "dtype": "float64"}
+      ]
+    },
+    {
+      "name": "1000_genomes_phase3",
+      "script": "download_1000g.py",
+      "sources": ["https://ftp.1000genomes.ebi.ac.uk/vol1/ftp/release/20130502/"],
+      "scope": "chr22 by default (--chrom)",
+      "download_size": "196 MB (chr22 VCF) + 54 KB panel",
+      "filters": {"type": "biallelic SNP", "maf_min": 0.05, "spacing_bp": 2000},
+      "outputs": [
+        {"file": "genotypes_<tag>.npy", "format": "npy", "shape": [2504, "M"], "dtype": "int8 (0/1/2 ALT allele count)"},
+        {"file": "snps_<tag>.csv", "format": "csv", "shape": ["M", 6],
+         "columns": ["chrom", "pos", "id", "ref", "alt", "alt_freq"]},
+        {"file": "samples.csv", "format": "csv", "shape": [2504, 4],
+         "columns": ["sample", "population", "group", "sex"]}
+      ]
+    },
+    {
+      "name": "nyc_subway_trips",
+      "script": "download_subway.py",
+      "sources": ["https://subwaydata.nyc/data/subwaydatanyc_YYYY-MM-DD_csv.tar.xz", "https://subwaydata.nyc/data-schema"],
+      "window": ["2021-04-01", "2025-12-31"],
+      "n_files": 1736,
+      "download_size": "~0.9-1.5 MB per day, ~2 GB total",
+      "outputs": [
+        {"file": "subway_data_2021_2025/subwaydatanyc_YYYY-MM-DD_trips.csv", "format": "csv in tar.xz", "rows": "one per trip",
+         "columns": ["trip_uid", "trip_id", "route_id", "direction_id", "start_time", "vehicle_id", "last_observed", "marked_past", "num_updates", "num_schedule_changes", "num_schedule_rewrites"],
+         "time_unit": "unix seconds"},
+        {"file": "subway_data_2021_2025/subwaydatanyc_YYYY-MM-DD_stop_times.csv", "format": "csv in tar.xz", "rows": "one per stop per trip",
+         "columns": ["trip_uid", "stop_id", "track", "arrival_time", "departure_time", "last_observed", "marked_past"],
+         "time_unit": "unix seconds"}
+      ]
+    }
+  ]
+}

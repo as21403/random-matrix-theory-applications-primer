@@ -1,2 +1,101 @@
 # random-matrix-theory-applications-primer
 Primer on random matrix theory applications.
+
+The four datasets below are each turned into an N × M data matrix (N observations, M variables)
+whose sample correlation/covariance spectrum is compared against random-matrix predictions
+(Marchenko–Pastur, Tracy–Widom). Raw data is **not** committed; run the scripts to fetch it.
+Machine-readable copy of this table: [`datasets.json`](datasets.json).
+
+## Summary
+
+| Script | Dataset | Source | Window / scope | Matrix (rows × cols) | Download size | Output format |
+|---|---|---|---|---|---|---|
+| `download_dataset.py` | S&P 500 adjusted daily closes | Yahoo Finance (`yfinance`) + Wikipedia constituent list | 2021-01-01 – 2025-12-31 | ~1,255 trading days × ~503 tickers | ~10–15 MB CSV | CSV, float64 prices |
+| `download_binance.py` | Crypto daily closes (USDT pairs) | Binance public market-data mirror | 2021-01-01 – 2025-12-31 (UTC) | 1,826 days × all eligible coins; top-100 subset 1,826 × 100 | ~5–15 MB CSV | CSV, float64 prices |
+| `download_1000g.py` | 1000 Genomes phase 3 genotypes | EBI FTP (HTTPS), release 20130502 | chr22 by default (`--chrom` for more) | 2,504 individuals × M SNPs (M ≈ 10⁴ for chr22 after filters; printed at end) | 196 MB raw VCF (chr22) + 54 KB panel | NumPy `.npy` int8 + CSV |
+| `download_subway.py` | NYC subway trip/stop times | subwaydata.nyc (MTA GTFS-realtime derived) | 2021-04-01 – 2025-12-31 | 1,736 daily archives; matrix built downstream | ~0.9–1.5 MB/day → ~2 GB total (`.tar.xz`) | CSV inside `.tar.xz`, Unix timestamps |
+
+Sizes marked "~" are estimates from row/column counts or per-file sizes listed on the source site
+(checked 2026-12-16); exact values depend on the run date.
+
+Dependencies: `numpy`, `pandas`, `requests`, `yfinance`, `lxml` (for `pandas.read_html`).
+
+---
+
+## 1. S&P 500 — `download_dataset.py`
+
+- **Source URLs**
+  - Constituents: <https://en.wikipedia.org/wiki/List_of_S%26P_500_companies> (first table)
+  - Prices: Yahoo Finance via `yfinance.download(..., auto_adjust=True)`
+- **Run:** `python download_dataset.py` (no arguments)
+- **Window:** `START = 2021-01-01`, `END = 2026-01-01` (exclusive) → last day 2025-12-31
+- **Universe:** *today's* S&P 500 members (survivorship bias — delisted/removed names are absent)
+- **Outputs** (stamped with run date `<date>` = `YYYY-MM-DD`):
+
+| File | Shape | Columns / headers | dtype |
+|---|---|---|---|
+| `sp500_constituents_<date>.csv` | ~503 × 4 | `Ticker` (Yahoo form, `BRK-B`), `Symbol` (Wikipedia form, `BRK.B`), `Security`, `GICS Sector` | str |
+| `sp500_close_2021_2025_<date>.csv` | ~1,255 × (1 + ~503) | `Date` (index), then one column per `Ticker` | float64 (split- and dividend-adjusted close, USD); NaN where no data |
+
+- Raw table saved untouched; incomplete tickers are reported on stdout and should be dropped in analysis.
+
+## 2. Binance crypto — `download_binance.py`
+
+- **Source URL:** `https://data-api.binance.vision/api/v3` (endpoints `exchangeInfo`, `klines` with `interval=1d`).
+  `api.binance.com` returns HTTP 451 from the US; the `binance.vision` mirror serves identical candles.
+- **Run:** `python download_binance.py [--limit N] [--top 100] [--out-dir DIR]` (~10 min full run)
+- **Window:** 2021-01-01 – 2025-12-31 UTC = 1,826 daily rows
+- **Universe:** all spot pairs quoted in USDT listed *today*, minus stablecoins/fiat, wrapped/staked tokens,
+  and leveraged tokens (`*UP/*DOWN/*BULL/*BEAR`). Coins delisted during the window are missing (survivorship bias).
+- **Ranking:** by mean daily USDT quote volume in 2021 (only information from the start of the window).
+- **Outputs** (stamped with run date):
+
+| File | Shape | Columns / headers | dtype |
+|---|---|---|---|
+| `binance_close_2021_2025_<date>.csv` | 1,826 × (1 + n_coins) | `day` (UTC date, index), then one column per base asset (`BTC`, `ETH`, …) | float64 close in USDT; NaN before listing / gaps |
+| `binance_coins_<date>.csv` | n_coins × 8 | `coin`, `symbol`, `first_day`, `last_day`, `days_present`, `complete`, `mean_volume_2021_usdt`, `rank_2021_volume` | str / date / int / bool / float |
+| `binance_top100_close_2021_2025_<date>.csv` | 1,826 × (1 + 100) | `day`, then the 100 complete coins with highest 2021 volume | float64, no NaN |
+
+## 3. 1000 Genomes — `download_1000g.py`
+
+- **Source URL:** <https://ftp.1000genomes.ebi.ac.uk/vol1/ftp/release/20130502/>
+  - `integrated_call_samples_v3.20130502.ALL.panel` (54 KB)
+  - `ALL.chr{c}.phase3_shapeit2_mvncall_integrated_v5b.20130502.genotypes.vcf.gz` (chr22: 196 MB, chr21: 200 MB; chr1: 1.1 GB)
+- **Run:** `python download_1000g.py [--chrom 21 22] [--maf 0.05] [--spacing 2000]`
+- **Population:** 2,504 individuals, 26 populations, 5 super-populations (AFR, AMR, EAS, EUR, SAS)
+- **Filters:** biallelic SNPs (`VT=SNP`, single-base REF/ALT); minor-allele frequency ≥ `--maf`;
+  at most one SNP per `--spacing` bp (LD thinning, after Patterson, Price & Reich 2006)
+- **Outputs** (`<tag>` = `chr22`, `chr21_22`, …):
+
+| File | Shape | Columns / headers | dtype |
+|---|---|---|---|
+| `raw/` | — | untouched downloads (VCF + panel) | gzip VCF / TSV |
+| `genotypes_<tag>.npy` | 2,504 × M (≈ 2.5 KB per SNP; tens of MB for chr22) | rows = individuals (order of `samples.csv`), cols = SNPs (order of `snps_<tag>.csv`); entries 0/1/2 = ALT allele count | int8 |
+| `snps_<tag>.csv` | M × 6 | `chrom`, `pos`, `id`, `ref`, `alt`, `alt_freq` | str / int / str / str / str / float |
+| `samples.csv` | 2,504 × 4 | `sample`, `population`, `group`, `sex` | str |
+
+- The script prints N, M and the aspect ratio γ = N/M at the end.
+
+## 4. NYC subway — `download_subway.py`
+
+- **Source URL pattern:** `https://subwaydata.nyc/data/subwaydatanyc_YYYY-MM-DD_csv.tar.xz`
+  (project home <https://subwaydata.nyc>, schema <https://subwaydata.nyc/data-schema>).
+  Built from the MTA's GTFS-realtime feeds; data begins 2021-04-01.
+- **Run:** `python download_subway.py` (no arguments; resumable — existing non-empty files are skipped, 404 days counted as missing)
+- **Window:** 2021-04-01 – 2025-12-31 = 1,736 days
+- **Output directory:** `subway_data_2021_2025/` (relative to the current working directory, not the script)
+- **Size:** each daily CSV archive is ~0.9 MB (weekends) to ~1.5 MB (weekdays), so ~2 GB for the full window.
+- **Archive contents** (per day; all times are Unix seconds, empty = unavailable):
+
+| File | Rows | Columns / headers |
+|---|---|---|
+| `subwaydatanyc_YYYY-MM-DD_trips.csv` | one per trip | `trip_uid`, `trip_id`, `route_id`, `direction_id`, `start_time`, `vehicle_id`, `last_observed`, `marked_past`, `num_updates`, `num_schedule_changes`, `num_schedule_rewrites` |
+| `subwaydatanyc_YYYY-MM-DD_stop_times.csv` | one per stop of each trip | `trip_uid`, `stop_id`, `track`, `arrival_time`, `departure_time`, `last_observed`, `marked_past` |
+
+- Types: IDs/routes/tracks are strings; times and counts are integers; `direction_id` is 0/1.
+- No matrix is built by this script; the RMT matrix (e.g. days × station/route headways or delays) is constructed downstream.
+
+## Citations / licences
+- 1000 Genomes Project Consortium, *Nature* 526, 68–74 (2015).
+- subwaydata.nyc asks that public projects cite the site.
+- Yahoo Finance and Binance data are subject to their respective terms of use; do not redistribute raw price files.
