@@ -98,4 +98,4 @@ Dependencies: `numpy`, `pandas`, `requests`, `yfinance`, `lxml` (for `pandas.rea
 ## Citations / licences
 - 1000 Genomes Project Consortium, *Nature* 526, 68–74 (2015).
 - subwaydata.nyc asks that public projects cite the site.
-- Yahoo Finance and Binance data are subject to their respective terms of use; do not redistribute raw price files.
+- Yahoo Finance and Binance data are subject to their respective terms of use.
