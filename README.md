@@ -20,7 +20,10 @@ Machine-readable copy of this table: [`datasets.json`](datasets.json).
 | | `samples.csv` | 2,504 × 4 | row order of the genotype matrix |
 | | `snps_chr18_19_20_21_22.csv` | 24,650 × 6 | column order of the genotype matrix |
 
-NYC subway data (~2 GB of daily archives) is not in the repo; run `download_subway.py`.
+| `data/nyc_subway/` | `subway_lines_1_6_autumn_2021_2025.csv.gz` | 2,357,009 arrivals, 137 weekdays | lines 1 and 6, 08:00–18:00, Sep 14–Oct 23 of 2021–2025; columns `date, route, direction, station, t` (Unix s) |
+
+The full NYC subway archives (~2 GB) are not in the repo: `download_subway.py` fetches them and
+`extract_subway.py` builds the file above from them.
 
 ### Load in Colab
 
@@ -49,6 +52,9 @@ for i, (c, pos) in enumerate(zip(snps.chrom, snps.pos)):
         keep.append(i); last[c] = pos
 X = G[:, keep].astype(float)
 X = (X - X.mean(0)) / X.std(0)                                 # unit variance per SNP
+
+# NYC subway: arrivals; headways are differences within (date, route, direction, station)
+sub = pd.read_csv(f"{D}/nyc_subway/subway_lines_1_6_autumn_2021_2025.csv.gz", dtype={"route": str, "station": str})
 ```
 
 ## Summary
