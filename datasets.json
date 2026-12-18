@@ -41,7 +41,7 @@
       "download_size": "196 MB (chr22 VCF) + 54 KB panel",
       "filters": {"type": "biallelic SNP", "maf_min": 0.05, "spacing_bp": 2000},
       "outputs": [
-        {"file": "genotypes_<tag>.npy", "format": "npy", "shape": [2504, "M"], "dtype": "int8 (0/1/2 ALT allele count)"},
+        {"file": "genotypes_<tag>.npz", "format": "npz (key genotypes)", "shape": [2504, "M"], "dtype": "int8 (0/1/2 ALT allele count)"},
         {"file": "snps_<tag>.csv", "format": "csv", "shape": ["M", 6],
          "columns": ["chrom", "pos", "id", "ref", "alt", "alt_freq"]},
         {"file": "samples.csv", "format": "csv", "shape": [2504, 4],

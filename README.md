@@ -3,8 +3,53 @@ Primer on random matrix theory applications.
 
 The four datasets below are each turned into an N × M data matrix (N observations, M variables)
 whose sample correlation/covariance spectrum is compared against random-matrix predictions
-(Marchenko–Pastur, Tracy–Widom). Raw data is **not** committed; run the scripts to fetch it.
+(Marchenko–Pastur, Tracy–Widom). The processed data files are committed under [`data/`](data/) (see below); the scripts fetch fresh copies.
+Raw downloads (1000 Genomes VCFs, NYC subway archives) are not committed because of their size.
 Machine-readable copy of this table: [`datasets.json`](datasets.json).
+
+## Data in this repo
+
+| Folder | File | Shape | Notes |
+|---|---|---|---|
+| `data/sp500/` | `sp500_close_2021_2025_2026-12-16.csv` | 1,255 days × 503 tickers | adjusted closes; 487 complete, 13 partial, 3 empty |
+| | `sp500_constituents_2026-12-16.csv` | 503 × 4 | ticker, symbol, name, GICS sector |
+| `data/crypto/` | `binance_top100_close_2021_2025_2026-12-16.csv` | 1,826 days × 100 coins | complete histories, ranked by 2021 volume |
+| | `binance_close_2021_2025_2026-12-16.csv` | 1,826 days × all coins | raw, NaN before listing |
+| | `binance_coins_2026-12-16.csv` | one row per coin | coverage and 2021 volume rank |
+| `data/genomes_1000g/` | `genotypes_chr18_19_20_21_22.npz` | 2,504 people × 24,650 SNPs | int8 0/1/2, key `genotypes`; chr18–22, MAF ≥ 5%, SNPs ≥ 10 kb apart |
+| | `samples.csv` | 2,504 × 4 | row order of the genotype matrix |
+| | `snps_chr18_19_20_21_22.csv` | 24,650 × 6 | column order of the genotype matrix |
+
+NYC subway data (~2 GB of daily archives) is not in the repo; run `download_subway.py`.
+
+### Load in Colab
+
+```python
+!git clone -q https://github.com/as21403/random-matrix-theory-applications-primer.git
+import numpy as np, pandas as pd
+D = "random-matrix-theory-applications-primer/data"
+
+# S&P 500: keep stocks with a complete history, daily log returns
+px = pd.read_csv(f"{D}/sp500/sp500_close_2021_2025_2026-12-16.csv", index_col=0, parse_dates=True)
+px = px.loc[:, px.notna().all()]
+R_stocks = np.log(px).diff().dropna()                         # ~1254 x 487
+
+# Crypto: top 100 coins; keep only NYSE trading days to match the stocks
+cx = pd.read_csv(f"{D}/crypto/binance_top100_close_2021_2025_2026-12-16.csv", index_col=0, parse_dates=True)
+cx = cx.loc[cx.index.isin(px.index)]
+R_crypto = np.log(cx).diff().dropna()
+
+# 1000 Genomes: people x SNPs, thinned to one SNP per 50 kb (removes linkage artefacts)
+G = np.load(f"{D}/genomes_1000g/genotypes_chr18_19_20_21_22.npz")["genotypes"]
+samples = pd.read_csv(f"{D}/genomes_1000g/samples.csv")
+snps = pd.read_csv(f"{D}/genomes_1000g/snps_chr18_19_20_21_22.csv")
+keep, last = [], {}
+for i, (c, pos) in enumerate(zip(snps.chrom, snps.pos)):
+    if pos - last.get(c, -10**9) >= 50_000:
+        keep.append(i); last[c] = pos
+X = G[:, keep].astype(float)
+X = (X - X.mean(0)) / X.std(0)                                 # unit variance per SNP
+```
 
 ## Summary
 
@@ -12,7 +57,7 @@ Machine-readable copy of this table: [`datasets.json`](datasets.json).
 |---|---|---|---|---|---|---|
 | `download_dataset.py` | S&P 500 adjusted daily closes | Yahoo Finance (`yfinance`) + Wikipedia constituent list | 2021-01-01 – 2025-12-31 | ~1,255 trading days × ~503 tickers | ~10–15 MB CSV | CSV, float64 prices |
 | `download_binance.py` | Crypto daily closes (USDT pairs) | Binance public market-data mirror | 2021-01-01 – 2025-12-31 (UTC) | 1,826 days × all eligible coins; top-100 subset 1,826 × 100 | ~5–15 MB CSV | CSV, float64 prices |
-| `download_1000g.py` | 1000 Genomes phase 3 genotypes | EBI FTP (HTTPS), release 20130502 | chr22 by default (`--chrom` for more) | 2,504 individuals × M SNPs (M ≈ 10⁴ for chr22 after filters; printed at end) | 196 MB raw VCF (chr22) + 54 KB panel | NumPy `.npy` int8 + CSV |
+| `download_1000g.py` | 1000 Genomes phase 3 genotypes | EBI FTP (HTTPS), release 20130502 | chr22 by default (`--chrom` for more) | 2,504 individuals × M SNPs (M ≈ 10⁴ for chr22 after filters; printed at end) | 196 MB raw VCF (chr22) + 54 KB panel | NumPy `.npz` (compressed) int8 + CSV |
 | `download_subway.py` | NYC subway trip/stop times | subwaydata.nyc (MTA GTFS-realtime derived) | 2021-04-01 – 2025-12-31 | 1,736 daily archives; matrix built downstream | ~0.9–1.5 MB/day → ~2 GB total (`.tar.xz`) | CSV inside `.tar.xz`, Unix timestamps |
 
 Sizes marked "~" are estimates from row/column counts or per-file sizes listed on the source site
@@ -70,7 +115,7 @@ Dependencies: `numpy`, `pandas`, `requests`, `yfinance`, `lxml` (for `pandas.rea
 | File | Shape | Columns / headers | dtype |
 |---|---|---|---|
 | `raw/` | — | untouched downloads (VCF + panel) | gzip VCF / TSV |
-| `genotypes_<tag>.npy` | 2,504 × M (≈ 2.5 KB per SNP; tens of MB for chr22) | rows = individuals (order of `samples.csv`), cols = SNPs (order of `snps_<tag>.csv`); entries 0/1/2 = ALT allele count | int8 |
+| `genotypes_<tag>.npz` | 2,504 × M (compressed; key `genotypes`) | rows = individuals (order of `samples.csv`), cols = SNPs (order of `snps_<tag>.csv`); entries 0/1/2 = ALT allele count | int8 |
 | `snps_<tag>.csv` | M × 6 | `chrom`, `pos`, `id`, `ref`, `alt`, `alt_freq` | str / int / str / str / str / float |
 | `samples.csv` | 2,504 × 4 | `sample`, `population`, `group`, `sex` | str |
 

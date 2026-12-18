@@ -15,7 +15,8 @@ Filtering (the usual choices for PCA of genotypes, as in Patterson, Price & Reic
 
 Outputs (next to this script):
   raw/                                    untouched downloads
-  genotypes_chr<..>.npy                   int8 array, 2504 x M, entries 0/1/2 = copies of ALT allele
+  genotypes_chr<..>.npz                   compressed; np.load(f)['genotypes'] is int8, 2504 x M,
+                                          entries 0/1/2 = copies of the ALT allele
   snps_chr<..>.csv                        chrom, position, id, ref, alt, alt frequency per column
   samples.csv                             sample id, population, continental group, sex (row order)
 """
@@ -101,7 +102,7 @@ def main():
         infos += info
     G = np.hstack(blocks)
     tag = "chr" + "_".join(a.chrom)
-    np.save(HERE / f"genotypes_{tag}.npy", G)
+    np.savez_compressed(HERE / f"genotypes_{tag}.npz", genotypes=G)  # small enough for GitHub
     pd.DataFrame(infos, columns=["chrom", "pos", "id", "ref", "alt", "alt_freq"]).to_csv(HERE / f"snps_{tag}.csv", index=False)
     panel.set_index("sample").loc[order].reset_index().to_csv(HERE / "samples.csv", index=False)
     n, m = G.shape
