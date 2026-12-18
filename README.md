@@ -21,6 +21,7 @@ Machine-readable copy of this table: [`datasets.json`](datasets.json).
 | | `snps_chr18_19_20_21_22.csv` | 24,650 × 6 | column order of the genotype matrix |
 
 | `data/nyc_subway/` | `subway_lines_1_6_autumn_2021_2025.csv.gz` | 2,357,009 arrivals, 137 weekdays | lines 1 and 6, 08:00–18:00, Sep 14–Oct 23 of 2021–2025; columns `date, route, direction, station, t` (Unix s) |
+| `data/earthquakes/` | `usgs_M4.5_1990_2025.csv.gz` | 224,700 earthquakes | USGS ComCat, M ≥ 4.5, 1990–2025; columns `time, latitude, longitude, depth, mag, magType, id, place`; from `download_usgs.py` |
 
 The full NYC subway archives (~2 GB) are not in the repo: `download_subway.py` fetches them and
 `extract_subway.py` builds the file above from them.
